@@ -9,5 +9,12 @@ services:
     ports:
       - "5432:5432"
     volumes:
-      # файлы из database/ выполняются при первом создании контейнера (по алфавиту)
+      # файлы из database/ выполняются при первом создании контейнера (по алфавиту):
+      # 01_schema.sql -> 02_seed.sql -> 03_roles.sql
+      # файлы из database/examples/ автоматически не выполняются
       - ./database:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bakery -d bakery"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
