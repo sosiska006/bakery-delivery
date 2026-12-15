@@ -1,16 +1,70 @@
-import { Box, Flex, Heading, Link, Text } from "@chakra-ui/react";
-import { NavLink, Outlet } from "react-router-dom";
+import { Box, Button, Flex, Heading, Link, Text } from "@chakra-ui/react";
+import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
-const activeItems = [
+interface NavItem {
+  to: string;
+  label: string;
+}
+
+const warehouseItems: NavItem[] = [
   { to: "/supply", label: "Новая поставка" },
   { to: "/stock", label: "Остатки" },
   { to: "/batches", label: "Партии" },
 ];
 
-// Разделы следующих этапов: в меню есть, но пока не кликаются
-const soonItems = ["Заказы", "Стоп-лист", "Горячие предложения"];
+const adminOrderItems: NavItem[] = [
+  { to: "/orders", label: "Заказы" },
+  { to: "/stoplist", label: "Стоп-лист" },
+  { to: "/offers", label: "Горячие предложения" },
+];
+
+const userOrderItems: NavItem[] = [
+  { to: "/orders", label: "Заказы" },
+  { to: "/offers", label: "Горячие предложения" },
+];
+
+function SidebarNavLink({ item }: { item: NavItem }) {
+  return (
+    <Link
+      as={NavLink}
+      to={item.to}
+      px={{ base: 3, md: 5 }}
+      py={{ base: 2, md: 2.5 }}
+      fontSize={{ base: "xs", md: "sm" }}
+      whiteSpace="nowrap"
+      color="ink"
+      borderLeftWidth={{ base: 0, md: "3px" }}
+      borderLeftColor="transparent"
+      borderBottomWidth={{ base: "2px", md: 0 }}
+      borderBottomColor="transparent"
+      _hover={{ textDecoration: "none", bg: "paper" }}
+      sx={{
+        "&.active": {
+          bg: "paper",
+          fontWeight: 600,
+          borderLeftColor: { base: "transparent", md: "brand.500" },
+          borderBottomColor: { base: "brand.500", md: "transparent" },
+        },
+      }}
+    >
+      {item.label}
+    </Link>
+  );
+}
 
 export default function Layout() {
+  const { user, isAdmin, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const orderItems = isAdmin ? adminOrderItems : userOrderItems;
+  const mobileItems = isAdmin ? [...orderItems, ...warehouseItems] : orderItems;
+
+  function handleLogout() {
+    logout();
+    navigate("/login", { replace: true });
+  }
+
   return (
     <Flex minH="100vh" direction={{ base: "column", md: "row" }}>
       <Box
@@ -28,101 +82,126 @@ export default function Layout() {
             Пекарня
           </Heading>
           <Text fontSize="sm" color="muted" mt={1}>
-            Склад и сроки годности
+            {isAdmin ? "Склад, заказы и доставка" : "Заказы и доставка на дом"}
           </Text>
         </Box>
 
-        <Box as="nav" py={3}>
-          <Text
-            px={5}
-            pb={2}
-            fontSize="xs"
-            fontWeight={600}
-            letterSpacing="0.05em"
-            textTransform="uppercase"
-            color="muted"
-            display={{ base: "none", md: "block" }}
-          >
-            Склад
-          </Text>
-
+        <Box as="nav" py={{ base: 0, md: 3 }}>
+          {/* Мобильное меню с переносом строк, чтобы все пункты оставались видны */}
           <Flex
-            direction={{ base: "row", md: "column" }}
-            overflowX={{ base: "auto", md: "visible" }}
+            display={{ base: "flex", md: "none" }}
+            direction="row"
+            wrap="wrap"
+            px={2}
+            py={1}
+            gap={1}
           >
-            {activeItems.map((item) => (
-              <Link
-                key={item.to}
-                as={NavLink}
-                to={item.to}
-                px={5}
-                py={2.5}
-                fontSize="sm"
-                whiteSpace="nowrap"
-                color="ink"
-                borderLeft="3px solid transparent"
-                _hover={{ textDecoration: "none", bg: "paper" }}
-                sx={{
-                  "&.active": {
-                    bg: "paper",
-                    fontWeight: 600,
-                    borderLeftColor: "brand.500",
-                  },
-                }}
-              >
-                {item.label}
-              </Link>
+            {mobileItems.map((item) => (
+              <SidebarNavLink key={item.to} item={item} />
             ))}
           </Flex>
 
-          <Box
-            display={{ base: "none", md: "block" }}
-            mt={3}
-            pt={3}
-            borderTop="1px solid"
-            borderColor="line"
-          >
-            <Text
-              px={5}
-              pb={2}
-              fontSize="xs"
-              fontWeight={600}
-              letterSpacing="0.05em"
-              textTransform="uppercase"
-              color="muted"
+          {/* Десктопное меню по группам */}
+          <Box display={{ base: "none", md: "block" }}>
+            {isAdmin && (
+              <Box mb={3}>
+                <Text
+                  px={5}
+                  pb={2}
+                  fontSize="xs"
+                  fontWeight={600}
+                  letterSpacing="0.05em"
+                  textTransform="uppercase"
+                  color="muted"
+                >
+                  Склад
+                </Text>
+                <Flex direction="column">
+                  {warehouseItems.map((item) => (
+                    <SidebarNavLink key={item.to} item={item} />
+                  ))}
+                </Flex>
+              </Box>
+            )}
+
+            <Box
+              pt={isAdmin ? 3 : 0}
+              borderTop={isAdmin ? "1px solid" : "none"}
+              borderColor="line"
             >
-              Скоро
-            </Text>
-            {soonItems.map((label) => (
-              <Flex
-                key={label}
+              <Text
                 px={5}
-                py={2.5}
-                fontSize="sm"
+                pb={2}
+                fontSize="xs"
+                fontWeight={600}
+                letterSpacing="0.05em"
+                textTransform="uppercase"
                 color="muted"
-                cursor="not-allowed"
-                justify="space-between"
-                align="center"
-                aria-disabled="true"
               >
-                {label}
+                {isAdmin ? "Заказы и витрина" : "Личный кабинет"}
+              </Text>
+              <Flex direction="column">
+                {orderItems.map((item) => (
+                  <SidebarNavLink key={item.to} item={item} />
+                ))}
               </Flex>
-            ))}
+            </Box>
           </Box>
         </Box>
       </Box>
 
-      <Box
-        as="main"
-        flex="1"
-        minW={0}
-        px={{ base: 4, md: 10 }}
-        py={{ base: 6, md: 8 }}
-      >
-        <Box maxW="1100px" mx="auto">
-          <Outlet />
+      <Flex flex="1" minW={0} direction="column">
+        <Flex
+          as="header"
+          bg="surface"
+          borderBottom="1px solid"
+          borderColor="line"
+          px={{ base: 4, md: 10 }}
+          py={3}
+          justify="flex-end"
+          align="center"
+          gap={3}
+          wrap="wrap"
+        >
+          {user && (
+            <>
+              <Flex align="center" gap={2} wrap="wrap">
+                <Text fontSize="sm" fontWeight={600}>
+                  {user.name}
+                </Text>
+                <Box
+                  as="span"
+                  px={2}
+                  py={0.5}
+                  fontSize="xs"
+                  fontWeight={600}
+                  borderRadius="sm"
+                  border="1px solid"
+                  bg={isAdmin ? "brand.50" : "paper"}
+                  color={isAdmin ? "brand.700" : "muted"}
+                  borderColor={isAdmin ? "brand.300" : "line"}
+                >
+                  {isAdmin ? "Менеджер (ADMIN)" : "Клиент (USER)"}
+                </Box>
+              </Flex>
+              <Button size="sm" variant="outline" onClick={handleLogout}>
+                Выйти
+              </Button>
+            </>
+          )}
+        </Flex>
+
+        <Box
+          as="main"
+          flex="1"
+          px={{ base: 4, md: 10 }}
+          py={{ base: 6, md: 8 }}
+        >
+          <Box maxW="1100px" mx="auto">
+            <Outlet />
+          </Box>
         </Box>
-      </Box>
+      </Flex>
     </Flex>
   );
 }

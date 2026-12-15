@@ -76,3 +76,132 @@ export interface ApiErrorBody {
   path?: string;
   errors?: ApiFieldError[];
 }
+
+// --- Готовая продукция и рецепты ---
+
+export interface RecipeIngredient {
+  productId: number;
+  productName: string;
+  unit: string;
+  quantity: number;
+}
+
+export interface Good {
+  id: number;
+  name: string;
+  category: string;
+  price: number;
+  available: boolean;
+  recipe: RecipeIngredient[];
+}
+
+// --- Клиенты ---
+
+export interface Customer {
+  id: number;
+  fullName: string;
+  phone: string;
+  email: string | null;
+  address: string | null;
+}
+
+// --- Заказы ---
+
+export type OrderStatus =
+  | "NEW"
+  | "CONFIRMED"
+  | "COOKING"
+  | "DELIVERING"
+  | "DONE"
+  | "CANCELLED";
+
+export interface OrderItem {
+  goodId: number;
+  goodName: string;
+  quantity: number;
+  price: number;
+}
+
+export interface OrderHistoryEntry {
+  status: OrderStatus;
+  changedAt: string;
+  comment: string | null;
+}
+
+export interface Order {
+  id: number;
+  number: string;
+  customerId: number;
+  customerName: string;
+  status: OrderStatus;
+  createdAt: string;
+  deliveryAddress: string | null;
+  total: number;
+  items: OrderItem[];
+  history: OrderHistoryEntry[];
+}
+
+export interface OrderRequest {
+  number: string;
+  customerId: number;
+  deliveryAddress?: string;
+  items: { goodId: number; quantity: number }[];
+}
+
+export interface StatusChangeRequest {
+  status: OrderStatus;
+  comment?: string;
+}
+
+// --- Стоп-лист ---
+
+export interface StopListShortage {
+  productName: string;
+  unit: string;
+  needed: number;
+  available: number;
+}
+
+export interface StopListItem {
+  goodId: number;
+  goodName: string;
+  category: string;
+  price: number;
+  portions: number;
+  stopped: boolean;
+  shortages: StopListShortage[];
+}
+
+// --- Горячие предложения ---
+
+export interface HotOffer {
+  goodId: number;
+  goodName: string;
+  category: string;
+  price: number;
+  priority: number;
+  reason: string;
+  expiringIngredients: string[];
+}
+
+// --- Авторизация ---
+
+export interface LoginRequest {
+  phone: string;
+  password: string;
+}
+
+export interface RegisterRequest {
+  fullName: string;
+  phone: string;
+  email?: string;
+  address?: string;
+  password: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  role: "ADMIN" | "USER";
+  name: string;
+  customerId: number | null;
+}

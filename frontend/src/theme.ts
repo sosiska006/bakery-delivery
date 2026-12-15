@@ -28,6 +28,10 @@ const theme = extendTheme({
     ok: { fg: "#2E6F40", bg: "#EBF5EE" },
     expiring: { fg: "#B45309", bg: "#FEF3C7" },
     expired: { fg: "#B91C1C", bg: "#FEE2E2" },
+    // дополнительные цвета для статусов заказов
+    orderNew: { fg: "#475569", bg: "#F1F5F9" },
+    orderConfirmed: { fg: "#1D4ED8", bg: "#EFF6FF" },
+    orderDelivering: { fg: "#6D28D9", bg: "#F3E8FF" },
   },
 
   radii: { sm: "2px", md: "4px", lg: "6px" },
@@ -45,6 +49,13 @@ const theme = extendTheme({
       // ровные цифры в таблицах, датах, ID и полях ввода
       "table, td, th, input[type='number'], .tabular": {
         fontVariantNumeric: "tabular-nums",
+      },
+      // убираем нативную стрелку браузера у Chakra Select, чтобы не дублировалась с SVG-иконкой
+      "select.chakra-select": {
+        appearance: "none",
+        WebkitAppearance: "none",
+        MozAppearance: "none",
+        backgroundImage: "none",
       },
     },
   },
@@ -104,10 +115,14 @@ const theme = extendTheme({
       variants: {
         outline: {
           field: {
+            appearance: "none",
+            WebkitAppearance: "none",
+            MozAppearance: "none",
             bg: "surface",
             border: "1px solid",
             borderColor: "line",
             borderRadius: "md",
+            _hover: { borderColor: "#CBBFB0" },
             _focusVisible: {
               borderColor: "brand.500",
               boxShadow: "0 0 0 1px #C85A32",
@@ -126,6 +141,16 @@ const theme = extendTheme({
     },
 
     Table: {
+      sizes: {
+        sm: {
+          th: { px: 2.5, py: 2 },
+          td: { px: 2.5, py: 2 },
+        },
+        md: {
+          th: { px: { base: 2.5, md: 3.5 }, py: 3 },
+          td: { px: { base: 2.5, md: 3.5 }, py: 3 },
+        },
+      },
       variants: {
         bakery: {
           table: { bg: "surface" },
@@ -139,13 +164,13 @@ const theme = extendTheme({
             bg: "paper",
             borderBottom: "1px solid",
             borderColor: "line",
-            py: 3,
+            "&[data-is-numeric=true]": { textAlign: "end" },
           },
           td: {
             fontSize: "sm",
             borderBottom: "1px solid",
             borderColor: "line",
-            py: 3,
+            "&[data-is-numeric=true]": { textAlign: "end" },
           },
         },
       },
