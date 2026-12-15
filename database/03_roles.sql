@@ -43,7 +43,10 @@ GRANT SELECT ON products, goods, recipes TO bakery_user;
 
 -- Заказы: создание и просмотр, изменение статуса и состава.
 GRANT SELECT, INSERT, UPDATE ON orders, order_items, order_status_history TO bakery_user;
-GRANT USAGE, SELECT ON SEQUENCES orders_id_seq, order_items_id_seq, order_status_history_id_seq TO bakery_user;
+GRANT USAGE, SELECT ON SEQUENCE orders_id_seq TO bakery_user;
+GRANT USAGE, SELECT ON SEQUENCE order_items_id_seq TO bakery_user;
+GRANT USAGE, SELECT ON SEQUENCE order_status_history_id_seq TO bakery_user;
+GRANT USAGE, SELECT ON SEQUENCE stock_movements_id_seq TO bakery_user;
 
 -- Клиенты: просмотр и регистрация, редактирование своей записи.
 GRANT SELECT, INSERT, UPDATE ON customers TO bakery_user;
