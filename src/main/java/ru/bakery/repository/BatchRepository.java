@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.Query;
 import ru.bakery.model.Batch;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 public interface BatchRepository extends JpaRepository<Batch, Long> {
@@ -13,4 +14,13 @@ public interface BatchRepository extends JpaRepository<Batch, Long> {
     @Query("select b from Batch b join fetch b.supply join fetch b.product "
             + "where b.remaining > :zero order by b.expiresAt asc, b.id asc")
     List<Batch> findAllWithRemaining(BigDecimal zero);
+
+    /**
+     * Годные партии одного продукта: срок не истёк, остаток больше нуля,
+     * сначала те, что заканчиваются раньше.
+     */
+    @Query("select b from Batch b join fetch b.product "
+            + "where b.product.id = :productId and b.remaining > :zero and b.expiresAt >= :today "
+            + "order by b.expiresAt asc, b.id asc")
+    List<Batch> findUsable(Long productId, BigDecimal zero, LocalDate today);
 }

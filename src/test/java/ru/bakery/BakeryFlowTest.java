@@ -1,0 +1,236 @@
+package ru.bakery;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import ru.bakery.model.Batch;
+import ru.bakery.model.Customer;
+import ru.bakery.model.Good;
+import ru.bakery.model.Product;
+import ru.bakery.model.Recipe;
+import ru.bakery.model.Supply;
+import ru.bakery.repository.BatchRepository;
+import ru.bakery.repository.CustomerRepository;
+import ru.bakery.repository.GoodRepository;
+import ru.bakery.repository.ProductRepository;
+import ru.bakery.repository.RecipeRepository;
+import ru.bakery.repository.SupplyRepository;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Ключевые сценарии пекарни: поставка, заказ, списание по раннему сроку,
+ * отказ при нехватке, запрет перехода статуса, возврат при отмене, стоп-лист и вход.
+ */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class BakeryFlowTest {
+
+    @Autowired MockMvc mvc;
+    @Autowired ProductRepository products;
+    @Autowired GoodRepository goods;
+    @Autowired RecipeRepository recipes;
+    @Autowired CustomerRepository customers;
+    @Autowired SupplyRepository supplies;
+    @Autowired BatchRepository batches;
+
+    private long flourId;
+    private long milkId;
+    private long goodId;
+    private long customerId;
+
+    @BeforeEach
+    void data() {
+        Product flour = product("Мука", "кг", 180);
+        Product milk = product("Молоко", "л", 7);
+        flourId = flour.getId();
+        milkId = milk.getId();
+
+        Good bun = new Good();
+        bun.fill("Булочка", "Выпечка", new BigDecimal("100.00"));
+        bun = goods.save(bun);
+        goodId = bun.getId();
+
+        recipes.save(recipe(bun, flour, "0.200"));
+        recipes.save(recipe(bun, milk, "0.100"));
+
+        Customer customer = new Customer();
+        customer.fill("Иванова Анна", "+7-900-111-11-11", null, "ул. Садовая, 1",
+                new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder().encode("client123"));
+        customerId = customers.save(customer).getId();
+    }
+
+    @Test
+    void supplyCreatesBatchesWithExpiry() throws Exception {
+        mvc.perform(post("/api/supplies")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"number":"SUP-T-1","items":[{"productId":%d,"quantity":10,"shelfLifeDays":5}]}
+                                """.formatted(flourId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.batches[0].expiresAt").value(LocalDate.now().plusDays(5).toString()));
+    }
+
+    @Test
+    void duplicateSupplyNumberIsConflict() throws Exception {
+        String body = """
+                {"number":"SUP-T-2","items":[{"productId":%d,"quantity":1}]}
+                """.formatted(flourId);
+        mvc.perform(post("/api/supplies").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/supplies").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void emptySupplyIsRejected() throws Exception {
+        mvc.perform(post("/api/supplies").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"number\":\"\",\"items\":[]}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void unknownProductIsNotFound() throws Exception {
+        mvc.perform(post("/api/supplies").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"number\":\"SUP-T-3\",\"items\":[{\"productId\":99999,\"quantity\":1}]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void orderWritesOffEarliestBatchAndRejectsShortage() throws Exception {
+        stock(flourId, "5.000", 1);   // ранняя партия
+        stock(flourId, "5.000", 30);  // поздняя партия
+        stock(milkId, "5.000", 10);
+
+        MvcResult created = mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(order("ORD-T-1", "2")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("NEW"))
+                .andExpect(jsonPath("$.total").value(200.0))
+                .andReturn();
+        String id = idOf(created);
+
+        // в производство: 2 булочки * 0.2 кг муки = 0.4, снимается с ранней партии
+        mvc.perform(post("/api/orders/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/orders/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COOKING\",\"comment\":\"в печь\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COOKING"));
+
+        Batch earliest = batches.findAll().stream()
+                .filter(b -> b.getProduct().getId().equals(flourId) && b.getExpiresAt().equals(LocalDate.now().plusDays(1)))
+                .findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(0, new BigDecimal("4.600").compareTo(earliest.getRemaining()));
+
+        // на 100 булочек муки уже не хватит
+        mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(order("ORD-T-2", "100")))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void illegalStatusTransitionIsRejected() throws Exception {
+        stock(flourId, "5", 10);
+        stock(milkId, "5", 10);
+        MvcResult created = mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(order("ORD-T-3", "1")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        mvc.perform(post("/api/orders/" + idOf(created) + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DONE\"}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void cancelAfterCookingReturnsStock() throws Exception {
+        stock(flourId, "1.000", 10);
+        stock(milkId, "1.000", 10);
+        MvcResult created = mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(order("ORD-T-4", "1")))
+                .andExpect(status().isCreated())
+                .andReturn();
+        String id = idOf(created);
+        mvc.perform(post("/api/orders/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CONFIRMED\"}")).andExpect(status().isOk());
+        mvc.perform(post("/api/orders/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"COOKING\"}")).andExpect(status().isOk());
+        mvc.perform(post("/api/orders/" + id + "/status").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"CANCELLED\",\"comment\":\"клиент передумал\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        Batch flour = batches.findAll().stream()
+                .filter(b -> b.getProduct().getId().equals(flourId)).findFirst().orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(0, new BigDecimal("1.000").compareTo(flour.getRemaining()));
+    }
+
+    @Test
+    void stopListAndLogin() throws Exception {
+        stock(flourId, "0.050", 1); // меньше, чем 0.2 на булочку
+        stock(milkId, "1.000", 1);
+
+        mvc.perform(get("/api/stoplist"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].stopped").value(true))
+                .andExpect(jsonPath("$[0].portions").value(0));
+
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+7-900-000-00-00\",\"password\":\"admin123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+7-900-111-11-11\",\"password\":\"client123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("USER"));
+
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+7-900-111-11-11\",\"password\":\"wrong\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private String idOf(MvcResult result) throws Exception {
+        String body = result.getResponse().getContentAsString();
+        return body.replaceAll(".*\"id\":(\\d+).*", "$1");
+    }
+
+    private String order(String number, String qty) {
+        return """
+                {"number":"%s","customerId":%d,"items":[{"goodId":%d,"quantity":%s}]}
+                """.formatted(number, customerId, goodId, qty);
+    }
+
+    private void stock(long productId, String quantity, int days) {
+        Supply supply = supplies.save(new Supply("SUP-" + productId + "-" + days + "-" + quantity));
+        Product product = products.findById(productId).orElseThrow();
+        supply.addBatch(new Batch(product, new BigDecimal(quantity), LocalDate.now().plusDays(days)));
+        supplies.save(supply);
+    }
+
+    private Product product(String name, String unit, int days) {
+        Product product = new Product();
+        product.fill(name, unit, days);
+        return products.save(product);
+    }
+
+    private Recipe recipe(Good good, Product product, String quantity) {
+        Recipe recipe = new Recipe();
+        recipe.fill(good, product, new BigDecimal(quantity));
+        return recipe;
+    }
+}

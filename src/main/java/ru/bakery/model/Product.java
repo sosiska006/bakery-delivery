@@ -18,6 +18,12 @@ public class Product {
     @Column(name = "shelf_life_days", nullable = false)
     private int shelfLifeDays;
 
+    public void fill(String name, String unit, int shelfLifeDays) {
+        this.name = name;
+        this.unit = unit;
+        this.shelfLifeDays = shelfLifeDays;
+    }
+
     public Long getId() { return id; }
     public String getName() { return name; }
     public String getUnit() { return unit; }

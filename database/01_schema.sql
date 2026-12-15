@@ -102,3 +102,17 @@ CREATE TABLE order_status_history (
 );
 
 CREATE INDEX idx_history_order ON order_status_history (order_id, changed_at);
+
+-- 10. Движения склада -----------------------------------------
+-- Нужны, чтобы при отмене заказа вернуть продукт в те же партии
+CREATE TABLE stock_movements (
+    id         BIGSERIAL PRIMARY KEY,
+    order_id   BIGINT         NOT NULL REFERENCES orders (id) ON DELETE CASCADE,
+    batch_id   BIGINT         NOT NULL REFERENCES batches (id),
+    quantity   NUMERIC(12, 3) NOT NULL CHECK (quantity > 0),
+    kind       VARCHAR(20)    NOT NULL,
+    created_at TIMESTAMP      NOT NULL DEFAULT now(),
+    CONSTRAINT chk_movement_kind CHECK (kind IN ('WRITE_OFF', 'RETURN'))
+);
+
+CREATE INDEX idx_movements_order ON stock_movements (order_id);

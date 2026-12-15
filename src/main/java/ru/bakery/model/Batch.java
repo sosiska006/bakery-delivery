@@ -40,6 +40,14 @@ public class Batch {
 
     void setSupply(Supply supply) { this.supply = supply; }
 
+    public void decrease(BigDecimal amount) {
+        remaining = remaining.subtract(amount);
+    }
+
+    public void increase(BigDecimal amount) {
+        remaining = remaining.add(amount);
+    }
+
     public Long getId() { return id; }
     public Supply getSupply() { return supply; }
     public Product getProduct() { return product; }

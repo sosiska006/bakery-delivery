@@ -1,0 +1,26 @@
+package ru.bakery.repository;
+
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import ru.bakery.model.BakeryOrder;
+import ru.bakery.model.OrderStatus;
+
+import java.util.List;
+import java.util.Optional;
+
+public interface OrderRepository extends JpaRepository<BakeryOrder, Long> {
+
+    boolean existsByNumber(String number);
+
+    @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
+            + "where o.id = :id")
+    Optional<BakeryOrder> findDetailedById(Long id);
+
+    @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
+            + "where (:status is null or o.status = :status) "
+            + "and (:query is null or lower(o.number) like lower(concat('%', :query, '%')) "
+            + "or lower(o.customer.fullName) like lower(concat('%', :query, '%')) "
+            + "or o.customer.phone like concat('%', :query, '%')) "
+            + "order by o.createdAt desc")
+    List<BakeryOrder> search(String query, OrderStatus status);
+}
