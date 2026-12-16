@@ -20,9 +20,9 @@ public interface OrderRepository extends JpaRepository<BakeryOrder, Long> {
 
     @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
             + "where (:status is null or o.status = :status) "
-            + "and (:query is null or lower(o.number) like lower(concat('%', :query, '%')) "
-            + "or lower(o.customer.fullName) like lower(concat('%', :query, '%')) "
-            + "or o.customer.phone like concat('%', :query, '%')) "
+            + "and (:query is null or lower(o.number) like lower(concat('%', cast(:query as string), '%')) "
+            + "or lower(o.customer.fullName) like lower(concat('%', cast(:query as string), '%')) "
+            + "or o.customer.phone like concat('%', cast(:query as string), '%')) "
             + "order by o.createdAt desc")
     List<BakeryOrder> search(String query, OrderStatus status);
 
