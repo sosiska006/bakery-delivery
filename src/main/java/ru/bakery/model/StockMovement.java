@@ -14,12 +14,13 @@ import java.time.LocalDateTime;
 public class StockMovement {
     public static final String WRITE_OFF = "WRITE_OFF";
     public static final String RETURN = "RETURN";
+    public static final String AUTO = "AUTO";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = true)
     @JoinColumn(name = "order_id")
     private BakeryOrder order;
 

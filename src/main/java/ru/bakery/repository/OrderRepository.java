@@ -2,9 +2,11 @@ package ru.bakery.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import ru.bakery.model.BakeryOrder;
 import ru.bakery.model.OrderStatus;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -23,4 +25,9 @@ public interface OrderRepository extends JpaRepository<BakeryOrder, Long> {
             + "or o.customer.phone like concat('%', :query, '%')) "
             + "order by o.createdAt desc")
     List<BakeryOrder> search(String query, OrderStatus status);
+
+    /** Заказы с указанными статусами (например, открытые: NEW, CONFIRMED). */
+    @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
+            + "where o.status in :statuses")
+    List<BakeryOrder> findByStatusIn(@Param("statuses") Collection<OrderStatus> statuses);
 }
