@@ -4,10 +4,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import ru.bakery.dto.OrderRequest;
 import ru.bakery.dto.SupplyRequest;
+import ru.bakery.model.Customer;
 import ru.bakery.model.Good;
 import ru.bakery.model.Product;
+import ru.bakery.repository.CustomerRepository;
 import ru.bakery.repository.GoodRepository;
 import ru.bakery.repository.ProductRepository;
+import ru.bakery.repository.RecipeRepository;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -23,15 +26,21 @@ public class EventGeneratorService {
     private final OrderService orderService;
     private final ProductRepository productRepository;
     private final GoodRepository goodRepository;
+    private final CustomerRepository customerRepository;
+    private final RecipeRepository recipeRepository;
 
     public EventGeneratorService(SupplyService supplyService,
                                  OrderService orderService,
                                  ProductRepository productRepository,
-                                 GoodRepository goodRepository) {
+                                 GoodRepository goodRepository,
+                                 CustomerRepository customerRepository,
+                                 RecipeRepository recipeRepository) {
         this.supplyService = supplyService;
         this.orderService = orderService;
         this.productRepository = productRepository;
         this.goodRepository = goodRepository;
+        this.customerRepository = customerRepository;
+        this.recipeRepository = recipeRepository;
     }
 
     @Transactional
@@ -46,12 +55,23 @@ public class EventGeneratorService {
                 .toList();
         supplyService.receive(new SupplyRequest("SUP-EVENT-" + System.currentTimeMillis(), items));
 
-        // заказ: первый блюдо
+        // заказ: первый блюдо, у которого есть рецепт
+        List<Customer> customers = customerRepository.findAll();
+        if (customers.isEmpty()) return;
+        Customer customer = customers.get(0);
+        Good orderGood = null;
+        for (Good g : goods) {
+            if (!recipeRepository.findByGoodId(g.getId()).isEmpty()) {
+                orderGood = g;
+                break;
+            }
+        }
+        if (orderGood == null) return;
         OrderRequest orderRequest = new OrderRequest(
                 "ORD-EVENT-" + System.currentTimeMillis(),
-                1L,
+                customer.getId(),
                 null,
-                List.of(new OrderRequest.Item(goods.get(0).getId(), new BigDecimal("1"))));
+                List.of(new OrderRequest.Item(orderGood.getId(), new BigDecimal("1"))));
         orderService.create(orderRequest);
     }
 }
