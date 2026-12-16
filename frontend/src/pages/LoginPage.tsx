@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -13,9 +13,10 @@ import {
   Input,
   Text,
 } from "@chakra-ui/react";
-import { ApiError, login, register } from "../api";
+import { ApiError, getCaptcha, login, register } from "../api";
 import { ErrorState } from "../components/States";
 import { useAuth } from "../context/AuthContext";
+import type { CaptchaResponse } from "../types/api";
 
 type Mode = "login" | "register";
 
@@ -52,8 +53,49 @@ export default function LoginPage() {
     password?: string;
   }>({});
 
+  // --- Капча (общая для обеих вкладок, обновляется при переключении и ошибках) ---
+  const [captcha, setCaptcha] = useState<CaptchaResponse | null>(null);
+  const [captchaAnswer, setCaptchaAnswer] = useState("");
+  const [captchaLoading, setCaptchaLoading] = useState(false);
+  const [captchaError, setCaptchaError] = useState<string | null>(null);
+  const [captchaFieldError, setCaptchaFieldError] = useState<string | undefined>(undefined);
+  const captchaSeqRef = useRef(0);
+
   const [apiError, setApiError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const loadCaptcha = useCallback(async () => {
+    const seq = ++captchaSeqRef.current;
+    setCaptchaLoading(true);
+    setCaptchaError(null);
+    setCaptchaFieldError(undefined);
+    setCaptchaAnswer("");
+    try {
+      const next = await getCaptcha();
+      if (seq === captchaSeqRef.current) {
+        setCaptcha(next);
+      }
+    } catch (e) {
+      if (seq === captchaSeqRef.current) {
+        setCaptcha(null);
+        setCaptchaError(
+          e instanceof ApiError && e.status === 0
+            ? "Не удалось загрузить капчу: нет связи с сервером."
+            : "Не удалось загрузить капчу. Попробуйте ещё раз."
+        );
+      }
+    } finally {
+      if (seq === captchaSeqRef.current) {
+        setCaptchaLoading(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      void loadCaptcha();
+    }
+  }, [isAuthenticated, loadCaptcha]);
 
   if (isAuthenticated) {
     const requested = state?.from?.pathname;
@@ -65,10 +107,12 @@ export default function LoginPage() {
   }
 
   function switchMode(next: Mode) {
+    if (next === mode) return;
     setMode(next);
     setApiError(null);
     setLoginErrors({});
     setRegErrors({});
+    void loadCaptcha();
   }
 
   function navigateAfterAuth(role: "ADMIN" | "USER") {
@@ -80,22 +124,60 @@ export default function LoginPage() {
     navigate(canVisit ? requested : "/orders", { replace: true });
   }
 
+  function validateCaptchaInput(): {
+    error?: string;
+    validCaptcha?: CaptchaResponse;
+    answer?: string;
+  } {
+    if (!captcha) {
+      return {
+        error: captchaLoading
+          ? "Дождитесь загрузки капчи"
+          : "Капча не загружена — нажмите «Другая капча»",
+      };
+    }
+    const ans = captchaAnswer.trim();
+    if (!ans) {
+      return { error: "Введите ответ на пример" };
+    }
+    if (!/^-?\d+$/.test(ans)) {
+      return { error: "Введите целое число" };
+    }
+    return { validCaptcha: captcha, answer: ans };
+  }
+
   async function handleLoginSubmit(ev: FormEvent) {
     ev.preventDefault();
     const errors: { phone?: string; password?: string } = {};
     if (!phone.trim()) errors.phone = "Укажите телефон";
     if (!password) errors.password = "Введите пароль";
+
+    const capCheck = validateCaptchaInput();
     setLoginErrors(errors);
+    setCaptchaFieldError(capCheck.error);
     setApiError(null);
-    if (Object.keys(errors).length > 0) return;
+
+    if (Object.keys(errors).length > 0 || !capCheck.validCaptcha || !capCheck.answer) {
+      return;
+    }
 
     setSubmitting(true);
     try {
-      const session = await login({ phone: phone.trim(), password });
+      const session = await login({
+        phone: phone.trim(),
+        password,
+        captchaId: capCheck.validCaptcha.id,
+        captchaAnswer: capCheck.answer,
+      });
       loginWithSession(session);
       navigateAfterAuth(session.role);
     } catch (e) {
-      setApiError(e instanceof ApiError ? e : new ApiError(0, "Неожиданная ошибка"));
+      const err = e instanceof ApiError ? e : new ApiError(0, "Неожиданная ошибка");
+      setApiError(err);
+      // Капча одноразовая и удаляется на сервере при любой проверке (400 / 401 / и т.д.)
+      if (err.status >= 400) {
+        void loadCaptcha();
+      }
     } finally {
       setSubmitting(false);
     }
@@ -126,9 +208,14 @@ export default function LoginPage() {
     else if (regPassword.length < 6) errors.password = "Минимум 6 символов";
     else if (regPassword.length > 72) errors.password = "Не больше 72 символов";
 
+    const capCheck = validateCaptchaInput();
     setRegErrors(errors);
+    setCaptchaFieldError(capCheck.error);
     setApiError(null);
-    if (Object.keys(errors).length > 0) return;
+
+    if (Object.keys(errors).length > 0 || !capCheck.validCaptcha || !capCheck.answer) {
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -138,15 +225,76 @@ export default function LoginPage() {
         ...(trimmedEmail ? { email: trimmedEmail } : {}),
         ...(trimmedAddress ? { address: trimmedAddress } : {}),
         password: regPassword,
+        captchaId: capCheck.validCaptcha.id,
+        captchaAnswer: capCheck.answer,
       });
       loginWithSession(session);
       navigateAfterAuth(session.role);
     } catch (e) {
-      setApiError(e instanceof ApiError ? e : new ApiError(0, "Неожиданная ошибка"));
+      const err = e instanceof ApiError ? e : new ApiError(0, "Неожиданная ошибка");
+      setApiError(err);
+      // Капча одноразовая и сгорает даже при 409 (дубликат телефона) или 400
+      if (err.status >= 400) {
+        void loadCaptcha();
+      }
     } finally {
       setSubmitting(false);
     }
   }
+
+  const captchaControl = (
+    <FormControl isInvalid={!!captchaFieldError} isRequired>
+      <FormLabel>Капча</FormLabel>
+      <Flex
+        align="center"
+        justify="space-between"
+        gap={2}
+        mb={2}
+        px={3}
+        py={2}
+        bg="paper"
+        border="1px solid"
+        borderColor="line"
+        borderRadius="md"
+        wrap="wrap"
+      >
+        <Text fontWeight={600} fontSize="sm" className="tabular">
+          {captchaLoading && !captcha
+            ? "Загрузка…"
+            : captcha
+            ? captcha.question
+            : "Пример не загружен"}
+        </Text>
+        <Button
+          size="xs"
+          variant="outline"
+          type="button"
+          onClick={() => void loadCaptcha()}
+          isLoading={captchaLoading}
+          isDisabled={submitting}
+        >
+          Другая капча
+        </Button>
+      </Flex>
+      <Input
+        value={captchaAnswer}
+        placeholder="Ответ"
+        inputMode="numeric"
+        autoComplete="off"
+        isDisabled={submitting}
+        onChange={(e) => {
+          setCaptchaAnswer(e.target.value);
+          setCaptchaFieldError(undefined);
+        }}
+      />
+      <FormErrorMessage>{captchaFieldError}</FormErrorMessage>
+      {captchaError && !captchaFieldError && (
+        <Text color="expired.fg" fontSize="xs" mt={1.5}>
+          {captchaError}
+        </Text>
+      )}
+    </FormControl>
+  );
 
   return (
     <Center minH="100vh" bg="paper" px={4} py={8}>
@@ -211,6 +359,8 @@ export default function LoginPage() {
                   />
                   <FormErrorMessage>{loginErrors.password}</FormErrorMessage>
                 </FormControl>
+
+                {captchaControl}
 
                 <Button type="submit" isLoading={submitting} loadingText="Входим…" mt={1}>
                   Войти
@@ -360,6 +510,8 @@ export default function LoginPage() {
                   />
                   <FormErrorMessage>{regErrors.password}</FormErrorMessage>
                 </FormControl>
+
+                {captchaControl}
 
                 <Button type="submit" isLoading={submitting} loadingText="Регистрируем…" mt={1}>
                   Зарегистрироваться

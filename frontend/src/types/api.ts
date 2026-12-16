@@ -186,9 +186,16 @@ export interface HotOffer {
 
 // --- Авторизация ---
 
+export interface CaptchaResponse {
+  id: string;
+  question: string;
+}
+
 export interface LoginRequest {
   phone: string;
   password: string;
+  captchaId: string;
+  captchaAnswer: string;
 }
 
 export interface RegisterRequest {
@@ -197,6 +204,8 @@ export interface RegisterRequest {
   email?: string;
   address?: string;
   password: string;
+  captchaId: string;
+  captchaAnswer: string;
 }
 
 export interface LoginResponse {

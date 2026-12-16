@@ -335,7 +335,9 @@ export default function OrdersPage() {
                     <Td isNumeric fontWeight={600} whiteSpace="nowrap">
                       {formatPrice(order.total)}
                     </Td>
-                    <Td whiteSpace="nowrap">{formatDateTime(order.createdAt)}</Td>
+                    <Td whiteSpace={{ md: "normal", xl: "nowrap" }}>
+                      {formatDateTime(order.createdAt)}
+                    </Td>
                     <Td textAlign="right">
                       <Button
                         size="xs"

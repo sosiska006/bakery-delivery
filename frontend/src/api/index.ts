@@ -1,6 +1,7 @@
 import type {
   ApiErrorBody,
   BatchStock,
+  CaptchaResponse,
   Customer,
   Good,
   HotOffer,
@@ -57,6 +58,8 @@ const FIELD_LABELS: Record<string, string> = {
   email: "Email",
   address: "Адрес",
   comment: "Комментарий",
+  captchaId: "Капча",
+  captchaAnswer: "Ответ на капчу",
 };
 
 function fieldLabel(field?: string): string {
@@ -208,6 +211,11 @@ export function getStopList(): Promise<StopListItem[]> {
 /** Горячие предложения по истекающим ингредиентам. */
 export function getHotOffers(): Promise<HotOffer[]> {
   return request<HotOffer[]>("/api/offers");
+}
+
+/** Получить арифметическую капчу перед входом или регистрацией. */
+export function getCaptcha(): Promise<CaptchaResponse> {
+  return request<CaptchaResponse>("/api/auth/captcha");
 }
 
 /** Вход менеджера или клиента. */

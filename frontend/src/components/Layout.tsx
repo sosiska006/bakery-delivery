@@ -69,7 +69,7 @@ export default function Layout() {
     <Flex minH="100vh" direction={{ base: "column", md: "row" }}>
       <Box
         as="aside"
-        w={{ base: "100%", md: "260px" }}
+        w={{ base: "100%", md: "220px", xl: "260px" }}
         flexShrink={0}
         bg="surface"
         borderStyle="solid"
@@ -156,7 +156,7 @@ export default function Layout() {
           bg="surface"
           borderBottom="1px solid"
           borderColor="line"
-          px={{ base: 4, md: 10 }}
+          px={{ base: 4, md: 6, xl: 10 }}
           py={3}
           justify="flex-end"
           align="center"
@@ -194,7 +194,7 @@ export default function Layout() {
         <Box
           as="main"
           flex="1"
-          px={{ base: 4, md: 10 }}
+          px={{ base: 4, md: 6, xl: 10 }}
           py={{ base: 6, md: 8 }}
         >
           <Box maxW="1100px" mx="auto">

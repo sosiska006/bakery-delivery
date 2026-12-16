@@ -51,11 +51,15 @@ const theme = extendTheme({
         fontVariantNumeric: "tabular-nums",
       },
       // убираем нативную стрелку браузера у Chakra Select, чтобы не дублировалась с SVG-иконкой
-      "select.chakra-select": {
-        appearance: "none",
-        WebkitAppearance: "none",
-        MozAppearance: "none",
-        backgroundImage: "none",
+      "select, select.chakra-select": {
+        appearance: "none !important",
+        "-webkit-appearance": "none !important",
+        "-moz-appearance": "none !important",
+        backgroundImage: "none !important",
+      },
+      // разрешаем перенос текста в таблицах (по умолчанию TableContainer в Chakra ставит nowrap)
+      ".chakra-table__container": {
+        whiteSpace: "normal",
       },
     },
   },
@@ -116,8 +120,8 @@ const theme = extendTheme({
         outline: {
           field: {
             appearance: "none",
-            WebkitAppearance: "none",
-            MozAppearance: "none",
+            "-webkit-appearance": "none",
+            "-moz-appearance": "none",
             bg: "surface",
             border: "1px solid",
             borderColor: "line",
@@ -147,8 +151,8 @@ const theme = extendTheme({
           td: { px: 2.5, py: 2 },
         },
         md: {
-          th: { px: { base: 2.5, md: 3.5 }, py: 3 },
-          td: { px: { base: 2.5, md: 3.5 }, py: 3 },
+          th: { px: { base: 2.5, md: 3, xl: 3.5 }, py: 3 },
+          td: { px: { base: 2.5, md: 3, xl: 3.5 }, py: 3 },
         },
       },
       variants: {
