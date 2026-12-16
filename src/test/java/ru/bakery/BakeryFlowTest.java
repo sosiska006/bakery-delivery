@@ -9,6 +9,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import ru.bakery.model.Batch;
 import ru.bakery.model.Customer;
 import ru.bakery.model.Good;
@@ -23,7 +25,10 @@ import ru.bakery.repository.RecipeRepository;
 import ru.bakery.repository.SupplyRepository;
 
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -46,6 +51,7 @@ class BakeryFlowTest {
     @Autowired CustomerRepository customers;
     @Autowired SupplyRepository supplies;
     @Autowired BatchRepository batches;
+    @Autowired ObjectMapper json;
 
     private long flourId;
     private long milkId;
@@ -190,19 +196,55 @@ class BakeryFlowTest {
                 .andExpect(jsonPath("$[0].portions").value(0));
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"+7-900-000-00-00\",\"password\":\"admin123\"}"))
+                        .content(loginBody("+7-900-000-00-00", "admin123")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("ADMIN"));
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"+7-900-111-11-11\",\"password\":\"client123\"}"))
+                        .content(loginBody("+7-900-111-11-11", "client123")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.role").value("USER"));
 
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phone\":\"+7-900-111-11-11\",\"password\":\"wrong\"}"))
+                        .content(loginBody("+7-900-111-11-11", "wrong")))
                 .andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void loginWithoutCaptchaIsRejected() throws Exception {
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"phone\":\"+7-900-000-00-00\",\"password\":\"admin123\"}"))
+                .andExpect(status().isBadRequest());
+
+        // повторное использование уже проверенной капчи не проходит
+        Captcha captcha = captcha();
+        String body = "{\"phone\":\"+7-900-111-11-11\",\"password\":\"client123\",\"captchaId\":\""
+                + captcha.id() + "\",\"captchaAnswer\":\"" + captcha.answer() + "\"}";
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isBadRequest());
+    }
+
+    private String loginBody(String phone, String password) throws Exception {
+        Captcha captcha = captcha();
+        return String.format(
+                "{\"phone\":\"%s\",\"password\":\"%s\",\"captchaId\":\"%s\",\"captchaAnswer\":\"%d\"}",
+                phone, password, captcha.id(), captcha.answer());
+    }
+
+    private Captcha captcha() throws Exception {
+        MvcResult result = mvc.perform(get("/api/auth/captcha"))
+                .andExpect(status().isOk())
+                .andReturn();
+        JsonNode node = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        Matcher matcher = Pattern.compile("(\\d+) \\+ (\\d+)").matcher(node.get("question").asText());
+        if (!matcher.find()) throw new IllegalStateException("Не разобрать пример капчи");
+        int answer = Integer.parseInt(matcher.group(1)) + Integer.parseInt(matcher.group(2));
+        return new Captcha(node.get("id").asText(), answer);
+    }
+
+    private record Captcha(String id, int answer) {}
 
     private String idOf(MvcResult result) throws Exception {
         String body = result.getResponse().getContentAsString();

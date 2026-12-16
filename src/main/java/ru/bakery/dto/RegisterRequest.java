@@ -9,5 +9,7 @@ public record RegisterRequest(
         @NotBlank @Size(max = 20) String phone,
         @Size(max = 120) String email,
         @Size(max = 255) String address,
-        @NotBlank @Size(min = 6, max = 72) String password
+        @NotBlank @Size(min = 6, max = 72) String password,
+        @NotBlank String captchaId,
+        @NotBlank String captchaAnswer
 ) {}

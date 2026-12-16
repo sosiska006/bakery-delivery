@@ -28,17 +28,20 @@ public class AuthService {
 
     private final CustomerRepository customers;
     private final CustomerService customerService;
+    private final CaptchaService captcha;
     private final PasswordEncoder encoder;
     private final String adminPhone;
     private final String adminPassword;
     private final String adminName;
 
-    public AuthService(CustomerRepository customers, CustomerService customerService, PasswordEncoder encoder,
+    public AuthService(CustomerRepository customers, CustomerService customerService,
+                       CaptchaService captcha, PasswordEncoder encoder,
                        @Value("${bakery.admin.phone}") String adminPhone,
                        @Value("${bakery.admin.password}") String adminPassword,
                        @Value("${bakery.admin.name}") String adminName) {
         this.customers = customers;
         this.customerService = customerService;
+        this.captcha = captcha;
         this.encoder = encoder;
         this.adminPhone = adminPhone;
         this.adminPassword = adminPassword;
@@ -46,6 +49,7 @@ public class AuthService {
     }
 
     public LoginResponse login(LoginRequest request) {
+        checkCaptcha(request.captchaId(), request.captchaAnswer());
         if (adminPhone.equals(request.phone())) {
             if (!adminPassword.equals(request.password())) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль");
@@ -63,6 +67,7 @@ public class AuthService {
     }
 
     public LoginResponse register(RegisterRequest request) {
+        checkCaptcha(request.captchaId(), request.captchaAnswer());
         var created = customerService.register(request, encoder);
         return new LoginResponse(token(ROLE_USER, created.id(), created.fullName()),
                 ROLE_USER, created.fullName(), created.id());
@@ -71,5 +76,11 @@ public class AuthService {
     public static String token(String role, Long id, String name) {
         String raw = role + ":" + id + ":" + name;
         return Base64.getUrlEncoder().withoutPadding().encodeToString(raw.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void checkCaptcha(String id, String answer) {
+        if (!captcha.verify(id, answer)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Неверный или просроченный код капчи");
+        }
     }
 }
