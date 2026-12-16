@@ -303,6 +303,8 @@ NEW, CONFIRMED, COOKING → CANCELLED
 весь оставшийся остаток и фиксирует движение в `stock_movements` с типом `AUTO`
 (для таких движений `order_id` теперь необязателен). Схема обновлена:
 `order_id` стал nullable, а `kind` допускает значения `WRITE_OFF`, `RETURN`, `AUTO`.
+Для применения изменений схемы пересоздайте контейнер БД:
+`docker compose down && docker compose up -d`.
 
 **Аналитика списаний:** `GET /api/statistics/write-offs` — список списаний
 (`WRITE_OFF` и `AUTO`) за период (параметры `from`/`to`, без них за последний год).
