@@ -14,7 +14,7 @@ public interface StockMovementRepository extends JpaRepository<StockMovement, Lo
     @Query("select m from StockMovement m join fetch m.batch b join fetch b.product where m.order.id = :orderId")
     List<StockMovement> findByOrderId(Long orderId);
 
-    @Query("select m from StockMovement m left join fetch m.batch b join fetch b.product left join fetch m.order o "
+    @Query("select m from StockMovement m left join fetch m.batch b left join fetch b.product left join fetch m.order o "
             + "where m.kind in :kinds and m.createdAt >= :from and m.createdAt < :to")
     List<StockMovement> findByKindInAndCreatedAtBetween(@Param("kinds") Collection<String> kinds,
                                                         @Param("from") LocalDateTime from,
