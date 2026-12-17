@@ -1,5 +1,6 @@
-import { Box, Button, Flex, Heading, Link, Text } from "@chakra-ui/react";
+import { Box, Button, Flex, Image, Link, Text } from "@chakra-ui/react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import logo from "../assets/logo.png";
 import { useAuth } from "../context/AuthContext";
 
 interface NavItem {
@@ -77,11 +78,18 @@ export default function Layout() {
         borderRightWidth={{ base: 0, md: "1px" }}
         borderBottomWidth={{ base: "1px", md: 0 }}
       >
-        <Box px={5} py={5} borderBottom="1px solid" borderColor="line">
-          <Heading as="div" size="md">
-            Пекарня
-          </Heading>
-          <Text fontSize="sm" color="muted" mt={1}>
+        <Box px={5} py={4} borderBottom="1px solid" borderColor="line">
+          <Image
+            src={logo}
+            alt="Пекарня Мякиш"
+            w={{ base: "150px", md: "168px", xl: "188px" }}
+            maxW="100%"
+            h="auto"
+            objectFit="contain"
+            display="block"
+            userSelect="none"
+          />
+          <Text fontSize="xs" color="muted" mt={2}>
             {isAdmin ? "Склад, заказы и доставка" : "Заказы и доставка на дом"}
           </Text>
         </Box>
