@@ -14,6 +14,8 @@ import ru.bakery.repository.RecipeRepository;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 /**
  * Генератор событий: создаёт фиктивную поставку и фиктивный заказ.
@@ -49,26 +51,29 @@ public class EventGeneratorService {
         List<Good> goods = goodRepository.findAll();
         if (products.isEmpty() || goods.isEmpty()) return;
 
+        String suffix = UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+
         // поставка: все продукты с большим количеством
         List<SupplyRequest.Item> items = products.stream()
                 .map(p -> new SupplyRequest.Item(p.getId(), new BigDecimal("1000"), null))
                 .toList();
-        supplyService.receive(new SupplyRequest("SUP-EVENT-" + System.currentTimeMillis(), items));
+        supplyService.receive(new SupplyRequest("SUP-EVENT-" + suffix, items));
 
-        // заказ: первый блюдо, у которого есть рецепт
-        List<Customer> customers = customerRepository.findAll();
-        if (customers.isEmpty()) return;
-        Customer customer = customers.get(0);
-        Good orderGood = null;
-        for (Good g : goods) {
-            if (!recipeRepository.findByGoodId(g.getId()).isEmpty()) {
-                orderGood = g;
-                break;
-            }
-        }
+        // заказ: первое доступное блюдо, у которого есть рецепт
+        Customer customer = customerRepository.findFirstByOrderByIdAsc().orElse(null);
+        if (customer == null) return;
+
+        var goodIdsWithRecipe = recipeRepository.findAllFetched().stream()
+                .map(r -> r.getGood().getId())
+                .collect(java.util.stream.Collectors.toSet());
+        Good orderGood = goods.stream()
+                .filter(g -> g.isAvailable() && goodIdsWithRecipe.contains(g.getId()))
+                .findFirst()
+                .orElse(null);
         if (orderGood == null) return;
+
         OrderRequest orderRequest = new OrderRequest(
-                "ORD-EVENT-" + System.currentTimeMillis(),
+                "ORD-EVENT-" + suffix,
                 customer.getId(),
                 null,
                 List.of(new OrderRequest.Item(orderGood.getId(), new BigDecimal("1"))));

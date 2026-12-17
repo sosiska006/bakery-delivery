@@ -30,9 +30,11 @@ public class CaptchaService {
 
     /** Выдать новый пример. */
     public CaptchaResponse create() {
-        purgeExpired();
         if (challenges.size() >= MAX_STORED) {
-            challenges.clear(); // защита от переполнения памяти
+            purgeExpired();
+            if (challenges.size() >= MAX_STORED) {
+                evictOldest();
+            }
         }
         int a = 1 + random.nextInt(9);
         int b = 1 + random.nextInt(9);
@@ -56,6 +58,12 @@ public class CaptchaService {
     private void purgeExpired() {
         Instant now = Instant.now();
         challenges.entrySet().removeIf(e -> e.getValue().expiresAt().isBefore(now));
+    }
+
+    private void evictOldest() {
+        challenges.entrySet().stream()
+                .min(java.util.Comparator.comparing(e -> e.getValue().expiresAt()))
+                .ifPresent(oldest -> challenges.remove(oldest.getKey()));
     }
 
     private record Challenge(int answer, Instant expiresAt) {}

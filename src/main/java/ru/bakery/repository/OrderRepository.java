@@ -1,6 +1,8 @@
 package ru.bakery.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import ru.bakery.model.BakeryOrder;
@@ -14,9 +16,13 @@ public interface OrderRepository extends JpaRepository<BakeryOrder, Long> {
 
     boolean existsByNumber(String number);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select o from BakeryOrder o where o.id = :id")
+    Optional<BakeryOrder> findByIdForUpdate(@Param("id") Long id);
+
     @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
             + "where o.id = :id")
-    Optional<BakeryOrder> findDetailedById(Long id);
+    Optional<BakeryOrder> findDetailedById(@Param("id") Long id);
 
     @Query("select distinct o from BakeryOrder o join fetch o.customer left join fetch o.items i left join fetch i.good "
             + "where (:status is null or o.status = :status) "

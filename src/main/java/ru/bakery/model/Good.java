@@ -18,7 +18,7 @@ public class Good {
     @Column(nullable = false)
     private String category;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
     @Column(name = "is_available", nullable = false)
@@ -32,6 +32,8 @@ public class Good {
         this.category = category;
         this.price = price;
     }
+
+    public void setAvailable(boolean available) { this.available = available; }
 
     public Long getId() { return id; }
     public String getName() { return name; }

@@ -226,6 +226,70 @@ class BakeryFlowTest {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void registerRejectsDuplicateEmailAdminPhoneAndInvalidEmail() throws Exception {
+        // невалидный email -> 400
+        Captcha c0 = captcha();
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Тест","phone":"+7-900-222-00-01","email":"not-an-email",
+                                "password":"password123","captchaId":"%s","captchaAnswer":"%d"}
+                                """.formatted(c0.id(), c0.answer())))
+                .andExpect(status().isBadRequest());
+
+        // телефон администратора -> 409
+        Captcha c1 = captcha();
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Фейк Админ","phone":"+7-900-000-00-00","email":"fake@example.ru",
+                                "password":"password123","captchaId":"%s","captchaAnswer":"%d"}
+                                """.formatted(c1.id(), c1.answer())))
+                .andExpect(status().isConflict());
+
+        // успешная регистрация + дубликат email -> 409 (не 500)
+        Captcha c2 = captcha();
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Клиент 1","phone":"+7-900-222-00-02","email":"dup@example.ru",
+                                "password":"password123","captchaId":"%s","captchaAnswer":"%d"}
+                                """.formatted(c2.id(), c2.answer())))
+                .andExpect(status().isCreated());
+
+        Captcha c3 = captcha();
+        mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"fullName":"Клиент 2","phone":"+7-900-222-00-03","email":"dup@example.ru",
+                                "password":"password123","captchaId":"%s","captchaAnswer":"%d"}
+                                """.formatted(c3.id(), c3.answer())))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void unavailableGoodIsRejectedInOrderAndHiddenFromOffers() throws Exception {
+        stock(flourId, "5.000", 1); // истекает завтра -> должно быть в offers, если доступно
+        stock(milkId, "5.000", 10);
+
+        mvc.perform(get("/api/offers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].goodId").value(goodId));
+
+        Good bun = goods.findById(goodId).orElseThrow();
+        bun.setAvailable(false);
+        goods.save(bun);
+
+        mvc.perform(post("/api/orders").contentType(MediaType.APPLICATION_JSON)
+                        .content(order("ORD-UNAVAIL", "1")))
+                .andExpect(status().isConflict());
+
+        mvc.perform(get("/api/offers"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        mvc.perform(get("/api/stoplist"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].stopped").value(true));
+    }
+
     private String loginBody(String phone, String password) throws Exception {
         Captcha captcha = captcha();
         return String.format(
@@ -247,8 +311,8 @@ class BakeryFlowTest {
     private record Captcha(String id, int answer) {}
 
     private String idOf(MvcResult result) throws Exception {
-        String body = result.getResponse().getContentAsString();
-        return body.replaceAll(".*\"id\":(\\d+).*", "$1");
+        JsonNode node = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        return node.get("id").asText();
     }
 
     private String order(String number, String qty) {

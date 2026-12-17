@@ -2,6 +2,7 @@ package ru.bakery.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -19,6 +20,6 @@ public record OrderRequest(
 ) {
     public record Item(
             @NotNull Long goodId,
-            @NotNull @DecimalMin(value = "0.001") BigDecimal quantity
+            @NotNull @DecimalMin(value = "0.001") @Digits(integer = 9, fraction = 3) BigDecimal quantity
     ) {}
 }

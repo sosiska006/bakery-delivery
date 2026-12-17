@@ -120,7 +120,9 @@ WITH possible AS (
            MIN(FLOOR(COALESCE(SUM(b.remaining), 0) / r.quantity)) AS portions
     FROM goods g
     JOIN recipes r ON r.good_id = g.id
-    LEFT JOIN batches b ON b.product_id = r.product_id AND b.remaining > 0
+    LEFT JOIN batches b ON b.product_id = r.product_id
+                       AND b.remaining > 0
+                       AND b.expires_at >= CURRENT_DATE
     GROUP BY g.id, g.name, r.product_id, r.quantity
 )
 SELECT id, name, COALESCE(MIN(portions), 0) AS portions

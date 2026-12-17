@@ -2,6 +2,7 @@ package ru.bakery.model;
 
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -14,24 +15,24 @@ public class BakeryOrder {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
+    @Column(nullable = false, unique = true, length = 30)
     private String number;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "customer_id")
     private Customer customer;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     private OrderStatus status = OrderStatus.NEW;
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt = LocalDateTime.now();
 
-    @Column(name = "delivery_address")
+    @Column(name = "delivery_address", length = 255)
     private String deliveryAddress;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal total = BigDecimal.ZERO;
 
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -48,7 +49,8 @@ public class BakeryOrder {
     public void addItem(OrderItem item) {
         item.setOrder(this);
         items.add(item);
-        total = total.add(item.getPrice().multiply(item.getQuantity()));
+        BigDecimal lineTotal = item.getPrice().multiply(item.getQuantity()).setScale(2, RoundingMode.HALF_UP);
+        total = total.add(lineTotal);
     }
 
     public Long getId() { return id; }

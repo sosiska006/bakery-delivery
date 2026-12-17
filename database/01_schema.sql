@@ -33,6 +33,7 @@ CREATE TABLE batches (
 );
 
 CREATE INDEX idx_batches_product_expires ON batches (product_id, expires_at);
+CREATE INDEX idx_batches_supply ON batches (supply_id);
 
 -- 4. Готовая продукция пекарни ---------------------------------
 CREATE TABLE goods (
@@ -78,6 +79,7 @@ CREATE TABLE orders (
 );
 
 CREATE INDEX idx_orders_customer ON orders (customer_id);
+CREATE INDEX idx_orders_status   ON orders (status);
 CREATE INDEX idx_orders_created  ON orders (created_at);
 
 -- 8. Позиции заказа -------------------------------------------
@@ -116,3 +118,5 @@ CREATE TABLE stock_movements (
 );
 
 CREATE INDEX idx_movements_order ON stock_movements (order_id);
+CREATE INDEX idx_movements_batch ON stock_movements (batch_id);
+CREATE INDEX idx_movements_kind_created ON stock_movements (kind, created_at);

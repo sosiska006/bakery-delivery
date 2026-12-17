@@ -16,9 +16,11 @@ import java.util.List;
 public class CustomerService {
 
     private final CustomerRepository customers;
+    private final PasswordEncoder encoder;
 
-    public CustomerService(CustomerRepository customers) {
+    public CustomerService(CustomerRepository customers, PasswordEncoder encoder) {
         this.customers = customers;
+        this.encoder = encoder;
     }
 
     @Transactional(readOnly = true)
@@ -33,15 +35,25 @@ public class CustomerService {
 
     /** Регистрация нового клиента. Пароль в БД не пишется открытым текстом. */
     @Transactional
-    public CustomerView register(RegisterRequest request, PasswordEncoder encoder) {
-        if (customers.existsByPhone(request.phone())) {
+    public CustomerView register(RegisterRequest request) {
+        String phone = request.phone().trim();
+        if (customers.existsByPhone(phone)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Клиент с телефоном " + request.phone() + " уже зарегистрирован");
+                    "Клиент с телефоном " + phone + " уже зарегистрирован");
+        }
+        String email = blankToNull(request.email());
+        if (email != null && customers.existsByEmail(email)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Клиент с email " + email + " уже зарегистрирован");
         }
         Customer customer = new Customer();
-        // поля задаются через рефлексию-сеттеры ниже через package-видимый конструктор не нужен:
-        // используем существующую схему и нативный insert через JPA, поэтому сеттеры добавлены в модель.
-        apply(customer, request, encoder);
+        customer.fill(
+                request.fullName().trim(),
+                phone,
+                email,
+                blankToNull(request.address()),
+                encoder.encode(request.password())
+        );
         return toView(customers.save(customer));
     }
 
@@ -55,12 +67,7 @@ public class CustomerService {
                 customer.getEmail(), customer.getAddress());
     }
 
-    private void apply(Customer customer, RegisterRequest request, PasswordEncoder encoder) {
-        customer.fill(request.fullName(), request.phone(), blankToNull(request.email()),
-                blankToNull(request.address()), encoder.encode(request.password()));
-    }
-
     private String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value;
+        return value == null || value.isBlank() ? null : value.trim();
     }
 }

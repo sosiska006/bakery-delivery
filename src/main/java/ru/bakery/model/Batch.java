@@ -16,14 +16,14 @@ public class Batch {
     @JoinColumn(name = "supply_id")
     private Supply supply;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "product_id")
     private Product product;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal quantity;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal remaining;
 
     @Column(name = "expires_at", nullable = false)

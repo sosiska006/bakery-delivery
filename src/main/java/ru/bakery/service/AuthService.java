@@ -50,14 +50,15 @@ public class AuthService {
 
     public LoginResponse login(LoginRequest request) {
         checkCaptcha(request.captchaId(), request.captchaAnswer());
-        if (adminPhone.equals(request.phone())) {
+        String phone = request.phone().trim();
+        if (adminPhone.equals(phone)) {
             if (!adminPassword.equals(request.password())) {
                 throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль");
             }
             return new LoginResponse(token(ROLE_ADMIN, 0L, adminName), ROLE_ADMIN, adminName, null);
         }
 
-        Customer customer = customers.findByPhone(request.phone()).orElseThrow(() ->
+        Customer customer = customers.findByPhone(phone).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль"));
         if (!encoder.matches(request.password(), customer.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Неверный телефон или пароль");
@@ -68,7 +69,11 @@ public class AuthService {
 
     public LoginResponse register(RegisterRequest request) {
         checkCaptcha(request.captchaId(), request.captchaAnswer());
-        var created = customerService.register(request, encoder);
+        if (adminPhone.equals(request.phone().trim())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Этот номер телефона зарезервирован для учётной записи администратора");
+        }
+        var created = customerService.register(request);
         return new LoginResponse(token(ROLE_USER, created.id(), created.fullName()),
                 ROLE_USER, created.fullName(), created.id());
     }

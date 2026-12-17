@@ -15,14 +15,14 @@ public class OrderItem {
     @JoinColumn(name = "order_id")
     private BakeryOrder order;
 
-    @ManyToOne(fetch = FetchType.EAGER, optional = false)
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "good_id")
     private Good good;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal quantity;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
 
     protected OrderItem() {}

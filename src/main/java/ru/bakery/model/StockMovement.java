@@ -28,10 +28,10 @@ public class StockMovement {
     @JoinColumn(name = "batch_id")
     private Batch batch;
 
-    @Column(nullable = false)
+    @Column(nullable = false, precision = 12, scale = 3)
     private BigDecimal quantity;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     private String kind;
 
     @Column(name = "created_at", nullable = false)

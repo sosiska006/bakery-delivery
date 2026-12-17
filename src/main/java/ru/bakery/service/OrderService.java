@@ -1,5 +1,8 @@
 package ru.bakery.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,9 +28,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class OrderService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orders;
     private final OrderStatusHistoryRepository history;
@@ -35,16 +41,19 @@ public class OrderService {
     private final RecipeRepository recipes;
     private final CustomerService customers;
     private final InventoryService inventory;
+    private final ApplicationEventPublisher events;
 
     public OrderService(OrderRepository orders, OrderStatusHistoryRepository history,
                         GoodRepository goods, RecipeRepository recipes,
-                        CustomerService customers, InventoryService inventory) {
+                        CustomerService customers, InventoryService inventory,
+                        ApplicationEventPublisher events) {
         this.orders = orders;
         this.history = history;
         this.goods = goods;
         this.recipes = recipes;
         this.customers = customers;
         this.inventory = inventory;
+        this.events = events;
     }
 
     /**
@@ -54,34 +63,52 @@ public class OrderService {
      */
     @Transactional
     public OrderView create(OrderRequest request) {
-        if (orders.existsByNumber(request.number())) {
+        String number = request.number().trim();
+        if (orders.existsByNumber(number)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                    "Заказ с номером " + request.number() + " уже существует");
+                    "Заказ с номером " + number + " уже существует");
         }
         Customer customer = customers.require(request.customerId());
         String address = request.deliveryAddress() == null || request.deliveryAddress().isBlank()
                 ? customer.getAddress()
-                : request.deliveryAddress();
+                : request.deliveryAddress().trim();
 
-        BakeryOrder order = new BakeryOrder(request.number(), customer, address);
+        BakeryOrder order = new BakeryOrder(number, customer, address);
         Set<Long> seenGoods = new HashSet<>();
+        List<Long> goodIds = new ArrayList<>();
 
         for (OrderRequest.Item item : request.items()) {
             if (!seenGoods.add(item.goodId())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "Продукция с id " + item.goodId() + " указана в заказе дважды");
             }
-            Good good = goods.findById(item.goodId()).orElseThrow(() ->
-                    new ResponseStatusException(HttpStatus.NOT_FOUND,
-                            "Продукция с id " + item.goodId() + " не найдена"));
-            if (recipes.findByGoodId(good.getId()).isEmpty()) {
+            goodIds.add(item.goodId());
+        }
+
+        Map<Long, Good> goodMap = goods.findAllById(goodIds).stream()
+                .collect(Collectors.toMap(Good::getId, g -> g));
+        Map<Long, List<Recipe>> recipeByGood = recipes.findByGoodIdIn(goodIds).stream()
+                .collect(Collectors.groupingBy(r -> r.getGood().getId()));
+
+        for (OrderRequest.Item item : request.items()) {
+            Good good = goodMap.get(item.goodId());
+            if (good == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "Продукция с id " + item.goodId() + " не найдена");
+            }
+            if (!good.isAvailable()) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "«" + good.getName() + "» сейчас недоступно для заказа");
+            }
+            if (recipeByGood.getOrDefault(good.getId(), List.of()).isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
                         "У «" + good.getName() + "» нет рецепта, заказ оформить нельзя");
             }
             order.addItem(new OrderItem(good, item.quantity(), good.getPrice()));
         }
+
         // Суммарная потребность по всем позициям: два блюда могут делить один ингредиент.
-        ensureStock(order);
+        ensureStock(order, recipeByGood);
 
         BakeryOrder saved = orders.save(order);
         history.save(new OrderStatusHistory(saved, OrderStatus.NEW, "Заказ оформлен"));
@@ -101,11 +128,14 @@ public class OrderService {
 
     /**
      * Сменить статус. Недопустимый переход отклоняется.
+     * Заказ блокируется на время перехода (FOR UPDATE), чтобы исключить двойное списание.
      * При входе в COOKING продукты списываются по FEFO.
-     * При отмене после списания продукты возвращаются в те же партии.
+     * При отмене после списания продукты возвращаются в те же годные партии.
      */
     @Transactional
     public OrderView changeStatus(Long id, OrderStatus next, String comment) {
+        orders.findByIdForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Заказ с id " + id + " не найден"));
         BakeryOrder order = require(id);
         OrderStatus current = order.getStatus();
         if (!current.canMoveTo(next)) {
@@ -113,40 +143,54 @@ public class OrderService {
                     "Переход " + current + " → " + next + " запрещён");
         }
 
+        boolean stockChanged = false;
         if (next == OrderStatus.COOKING) {
             writeOff(order);
+            stockChanged = true;
         }
         if (next == OrderStatus.CANCELLED && current.stockAlreadyWrittenOff()) {
             inventory.restore(order);
+            stockChanged = true;
         }
 
         order.setStatus(next);
-        String text = comment == null || comment.isBlank() ? "Статус изменён на " + next : comment;
+        String text = comment == null || comment.isBlank() ? "Статус изменён на " + next : comment.trim();
         history.save(new OrderStatusHistory(order, next, text));
+        log.info("Заказ {}: статус {} → {}", order.getNumber(), current, next);
+        if (stockChanged) {
+            events.publishEvent(new StockChangedEvent());
+        }
         return toView(order);
     }
 
     private void writeOff(BakeryOrder order) {
-        ensureStock(order);
-        for (OrderItem item : order.getItems()) {
-            inventory.writeOff(order, recipes.findByGoodId(item.getGood().getId()), item.getQuantity());
-        }
+        List<Long> goodIds = order.getItems().stream()
+                .map(i -> i.getGood().getId())
+                .toList();
+        Map<Long, List<Recipe>> recipeByGood = recipes.findByGoodIdIn(goodIds).stream()
+                .collect(Collectors.groupingBy(r -> r.getGood().getId()));
+        Map<Long, BigDecimal> need = ensureStock(order, recipeByGood);
+        inventory.writeOffTotals(order, need);
     }
 
     /** Хватает ли годных остатков на весь заказ сразу, а не на каждую позицию по отдельности. */
-    private void ensureStock(BakeryOrder order) {
+    private Map<Long, BigDecimal> ensureStock(BakeryOrder order, Map<Long, List<Recipe>> recipeByGood) {
         Map<Long, BigDecimal> need = new LinkedHashMap<>();
         Map<Long, Recipe> sample = new LinkedHashMap<>();
         for (OrderItem item : order.getItems()) {
-            for (Recipe line : recipes.findByGoodId(item.getGood().getId())) {
+            for (Recipe line : recipeByGood.getOrDefault(item.getGood().getId(), List.of())) {
                 need.merge(line.getProduct().getId(),
                         line.getQuantity().multiply(item.getQuantity()), BigDecimal::add);
                 sample.putIfAbsent(line.getProduct().getId(), line);
             }
         }
+        var summary = inventory.usableSummary();
         List<String> gaps = new ArrayList<>();
         for (Map.Entry<Long, BigDecimal> entry : need.entrySet()) {
-            BigDecimal have = inventory.usableQuantity(entry.getKey());
+            var row = summary.get(entry.getKey());
+            BigDecimal have = row != null && row.getTotalRemaining() != null
+                    ? row.getTotalRemaining()
+                    : BigDecimal.ZERO;
             if (have.compareTo(entry.getValue()) < 0) {
                 Recipe line = sample.get(entry.getKey());
                 BigDecimal gap = entry.getValue().subtract(have);
@@ -158,6 +202,7 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Не хватает ингредиентов: " + String.join("; ", gaps));
         }
+        return need;
     }
 
     private BakeryOrder require(Long id) {

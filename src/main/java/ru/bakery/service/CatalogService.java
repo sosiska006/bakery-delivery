@@ -9,6 +9,8 @@ import ru.bakery.repository.GoodRepository;
 import ru.bakery.repository.RecipeRepository;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 public class CatalogService {
@@ -23,9 +25,10 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public List<GoodView> list() {
-        MapByGood grouped = new MapByGood(recipes.findAllFetched());
+        Map<Long, List<Recipe>> grouped = recipes.findAllFetched().stream()
+                .collect(Collectors.groupingBy(r -> r.getGood().getId()));
         return goods.findAll().stream()
-                .map(g -> toView(g, grouped.of(g.getId())))
+                .map(g -> toView(g, grouped.getOrDefault(g.getId(), List.of())))
                 .toList();
     }
 
@@ -44,12 +47,5 @@ public class CatalogService {
                         .map(r -> new GoodView.Ingredient(r.getProduct().getId(), r.getProduct().getName(),
                                 r.getProduct().getUnit(), r.getQuantity()))
                         .toList());
-    }
-
-    /** Группировка строк рецепта по id продукции без лишних запросов. */
-    private record MapByGood(List<Recipe> all) {
-        List<Recipe> of(Long goodId) {
-            return all.stream().filter(r -> r.getGood().getId().equals(goodId)).toList();
-        }
     }
 }
